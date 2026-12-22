@@ -6,7 +6,32 @@ import android.view.accessibility.AccessibilityNodeInfo
 
 class NovaAccessibilityService : AccessibilityService() {
 
+    private var phonePeForeground = false
+
     override fun onAccessibilityEvent(event: AccessibilityEvent?) {
+        if (event == null) return
+
+        val packageName = event.packageName?.toString() ?: return
+
+        if (event.eventType == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED) {
+            phonePeForeground = packageName == PHONEPE_PACKAGE
+            if (phonePeForeground) {
+                clearScreenText()
+                return
+            }
+        }
+
+        if (packageName == PHONEPE_PACKAGE) {
+            phonePeForeground = true
+            clearScreenText()
+            return
+        }
+
+        if (phonePeForeground) return
+
+        if (event.eventType != AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED &&
+            event.eventType != AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED) return
+
         val root = rootInActiveWindow ?: return
         val collected = StringBuilder()
         collectText(root, collected, 0)
@@ -19,6 +44,13 @@ class NovaAccessibilityService : AccessibilityService() {
         root.recycle()
     }
 
+    private fun clearScreenText() {
+        getSharedPreferences("nova_screen", MODE_PRIVATE)
+            .edit()
+            .remove("text")
+            .apply()
+    }
+
     private fun collectText(
         node: AccessibilityNodeInfo,
         output: StringBuilder,
@@ -29,6 +61,7 @@ class NovaAccessibilityService : AccessibilityService() {
         node.text?.let {
             if (it.isNotBlank()) output.append(it).append('\n')
         }
+
         node.contentDescription?.let {
             if (it.isNotBlank()) output.append(it).append('\n')
         }
@@ -41,4 +74,8 @@ class NovaAccessibilityService : AccessibilityService() {
     }
 
     override fun onInterrupt() {}
+
+    companion object {
+        private const val PHONEPE_PACKAGE = "com.phonepe.app"
+    }
 }
